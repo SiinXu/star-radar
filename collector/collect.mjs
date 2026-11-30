@@ -3,6 +3,7 @@
 // every star count comes from the GitHub GraphQL API or the GitHub Trending page at run time.
 import fs from 'node:fs';
 import path from 'node:path';
+import { classify, summarize, AI_RE } from './summ.mjs';
 
 const DATA = process.env.DATA_DIR || 'data-out';
 const TOKEN = process.env.GITHUB_TOKEN;
@@ -23,7 +24,6 @@ const snap = rd('snap.json', {});                     // repo -> [[epochMin, sta
 const runs = rd('runs.json', []);
 const errors = [];
 
-const AI_RE = /\b(ai|llms?|gpt|agents?|agentic|mcp|rag|claude|gemini|openai|anthropic|llama|qwen|deepseek|mistral|diffusion|transformers?|embeddings?|inference|fine-?tun\w*|prompts?|chatbot|copilot|codex|vibe|ml|machine[- ]learning|deep[- ]learning|neural|whisper|tts|speech|vision|multimodal|vllm|ollama|langchain|nlp|model[s]?|autonomous|cursor|reasoning|sora|stable[- ]diffusion|comfyui|lora|tokeni[sz]er|vector|semantic)\b/i;
 
 async function gh(url, opt = {}) {
   const r = await fetch(url, { ...opt, headers: { 'user-agent': 'star-radar-collector', accept: 'application/vnd.github+json', authorization: `Bearer ${TOKEN}`, ...(opt.headers || {}) } });
@@ -160,12 +160,26 @@ for (const [r, arr] of Object.entries(snap)) {
   if (keep.length) snap[r] = keep; else delete snap[r];
 }
 
-// ---------- 5. Enrichment (written by the Worker with Workers AI from README/description; read back here) ----------
-const ENRICH_URL = process.env.ENRICH_URL || 'https://star-radar.sinxu-xsy.workers.dev/api/enrichment.json';
-let enr = {};
-try { const r = await fetch(ENRICH_URL, { headers: { 'user-agent': 'star-radar-collector' } }); if (r.ok) enr = (await r.json()).repos || {}; else errors.push('enrichment fetch: HTTP ' + r.status); } catch (e) { errors.push('enrichment fetch: ' + e.message); }
-for (const [r, e] of Object.entries(enr)) if (state.repos[r]) { state.repos[r].ai = e.ai; state.repos[r].cat = e.cat; state.repos[r].en = e.ai ? { one: e.one, who: e.who, at: e.at, model: e.model } : null; }
-say(`enrichment known: ${Object.keys(enr).length}`);
+// ---------- 5. Deterministic classification (no AI calls): keywords from description, topics, README ----------
+const CLS_V = 1;
+async function readme(repo) {
+  try {
+    const r = await gh(`https://api.github.com/repos/${repo}/readme`, { headers: { accept: 'application/vnd.github.raw' } });
+    if (!r.ok) return '';
+    return (await r.text()).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, '').slice(0, 4000);
+  } catch { return ''; }
+}
+let classified = 0;
+for (const name of Object.keys(meta)) {
+  const r = meta[name].nameWithOwner, s = state.repos[r];
+  if (!s || (s.cls && s.cls.v === CLS_V)) continue;
+  if (classified >= 120) break;
+  const rd = await readme(r);
+  s.cls = { ...classify({ repo: r, desc: s.desc, topics: s.topics, readme: rd }), v: CLS_V, readme: !!rd };
+  s.ai = s.cls.ai;
+  classified++;
+}
+say(`classified: ${classified}`);
 
 // ---------- 6. Board ----------
 function deltas(r) {
@@ -186,11 +200,11 @@ function deltas(r) {
 }
 const items = [];
 for (const [r, s] of Object.entries(state.repos)) {
-  if (s.ai === false || s.archived || s.fork) continue;
+  if (!s.cls || !s.cls.ai || s.archived || s.fork) continue;
   const dl = deltas(r); if (!dl) continue;
   if (nowMin - dl.at > 3 * 1440) continue;
   const tr = s.trend && now - Date.parse(s.trend.at) < 26 * 3600e3 ? { daily: s.trend.daily || null, weekly: s.trend.weekly || null, monthly: s.trend.monthly || null, at: s.trend.at } : null;
-  items.push({ repo: r, url: s.url, home: s.home, owner: s.owner, avatar: s.avatar, desc: s.desc, lang: s.lang, license: s.license, topics: s.topics, created: s.created, pushed: s.pushed, forks: s.forks, ai: s.ai ?? null, cat: s.cat || null, firstSeen: s.firstSeen, trend: tr, ...dl });
+  items.push({ repo: r, url: s.url, home: s.home, owner: s.owner, avatar: s.avatar, desc: s.desc, lang: s.lang, license: s.license, topics: s.topics, created: s.created, pushed: s.pushed, forks: s.forks, cat: s.cls.cat, kind: s.cls.kind, feats: s.cls.feats, ...summarize(s.cls, s.lang), firstSeen: s.firstSeen, trend: tr, ...dl });
 }
 // rank score for "today": 24h snapshot delta if window exists, else GitHub Trending daily, else since-first
 const score24 = x => x.d24 != null ? x.d24 : (x.trend?.daily ?? x.since);
@@ -204,10 +218,10 @@ const board = {
 };
 // ---------- 7. Daily X draft (English, <= 280 chars, never posted) ----------
 function xDraft(list) {
-  const top = list.filter(x => x.ai && state.repos[x.repo]?.en?.one?.en).slice(0, 3).map(x => ({ ...x, one: state.repos[x.repo].en.one }));
+  const top = list.slice(0, 3);
   const day = iso.slice(0, 10);
   const label = top.length && top[0].d24 != null ? '24h' : 'today';
-  let lines = top.map((x, i) => `${i + 1}. ${x.repo} +${x.s24.toLocaleString('en-US')}★ — ${x.one.en.replace(/\.$/, '')}`);
+  let lines = top.map((x, i) => `${i + 1}. ${x.repo} +${x.s24.toLocaleString('en-US')}★ — ${(x.desc && /^[\x20-\x7E]+$/.test(x.desc) ? x.desc : x.one.en).replace(/\.$/, '')}`);
   const head = `Fastest-rising AI repos on GitHub (${label}, ${day}):`;
   const tail = `Live radar: stars.incidental.site`;
   const fit = () => [head, ...lines, tail].join('\n');
@@ -221,7 +235,7 @@ board.xDraft = { text: xDraft(board.items), at: iso };
 // daily archive (first run of each UTC day keeps the top 10)
 const day = iso.slice(0, 10);
 const hist = rd('days.json', {});
-hist[day] = board.items.filter(x => x.ai).slice(0, 10).map(x => ({ repo: x.repo, s24: x.s24, d24: x.d24, stars: x.stars, cat: x.cat, one: state.repos[x.repo]?.en?.one || null }));
+hist[day] = board.items.slice(0, 10).map(x => ({ repo: x.repo, s24: x.s24, d24: x.d24, stars: x.stars, cat: x.cat }));
 for (const k of Object.keys(hist).sort().slice(0, -60)) delete hist[k];
 
 runs.unshift({ at: iso, trendingPages: trendOk, candidates: cand.size, graphql: Object.keys(meta).length, items: items.length, errors: errors.length });
