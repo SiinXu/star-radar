@@ -3,7 +3,7 @@ import { S, LOCS, HTMLLANG, NUMLOC, AUTONYM, CATKEYS } from './i18n.js';
 const PROD = 'https://stars.incidental.site';
 const RAW = 'https://raw.githubusercontent.com/SiinXu/star-radar/data/';
 const REPO = 'https://github.com/SiinXu/star-radar';
-const ASSET_V = '20261130a';
+const ASSET_V = '20261130e';
 const STALE_MS = 3 * 3600e3;
 const AIBOTS = /GPTBot|ChatGPT-User|OAI-SearchBot|CCBot|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|PerplexityBot|Google-Extended|Applebot-Extended|Amazonbot|meta-externalagent|FacebookBot|Diffbot|cohere-ai|ImagesiftBot|Omgilibot|YouBot|Timpibot|PetalBot|DataForSeoBot|AI2Bot|Scrapy/i;
 const ROBOTS_AI = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'CCBot', 'ClaudeBot', 'Claude-Web', 'anthropic-ai', 'Bytespider', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'Amazonbot', 'meta-externalagent', 'Diffbot', 'cohere-ai', 'AI2Bot'];
@@ -103,7 +103,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta name="theme-color" content="#0B0A09" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#F3EEE4" media="(prefers-color-scheme: light)">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="${origin}/${L}${path}"><meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="${esc(S[L].brand)} RSS" href="/${L}/feed.xml">
-<link rel="preload" href="/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/app.css?v=${ASSET_V}">
 <script>(function(){try{var t=localStorage.getItem('sr_theme');if(!t)t='dark';document.documentElement.dataset.theme=t}catch(e){}})()</script>
 ${extra}</head><body class="${cjk ? 'cjk' : 'latin'} loc-${L}">`;
@@ -120,25 +120,30 @@ function topbar(L, path, origin) {
 
 function footer(L) {
   const t = S[L];
-  return `<footer class="foot"><div class="wrap"><p class="fb">${esc(t.footer)}</p><p class="fl"><a href="/${L}/feed.xml">${esc(t.feed)}</a><a href="/api/board.json">${esc(t.data)}</a><a href="/llms.txt">llms.txt</a><a href="${REPO}" rel="noopener">${esc(t.repoCode)} ${ARROW}</a></p></div></footer>
-<script src="/assets/app.js?v=${ASSET_V}" defer></script></body></html>`;
+  return `<footer class="foot"><p class="wordmark" aria-hidden="true">STAR&nbsp;RADAR</p><div class="wrap"><p class="fb">${esc(t.footer)}</p><p class="fl"><a href="/${L}/feed.xml">${esc(t.feed)}</a><a href="/api/board.json">${esc(t.data)}</a><a href="/llms.txt">llms.txt</a><a href="${REPO}" rel="noopener">${esc(t.repoCode)} ${ARROW}</a></p></div></footer>
+<script src="/assets/app.js?v=${ASSET_V}" defer></script><script defer src="https://stats.incidental.site/events.js" data-site="stars"></script></body></html>`;
 }
 
 // ---------------- cards ----------------
-function card(x, L, p) {
+const hsh = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+function collage(x, px, cls = 'ph') {
+  const h = hsh(x.repo), rot = ((h % 9) - 4) * 1.1, pos = `${h % 100}% ${(h >> 7) % 100}%`;
+  return `<figure class="${cls}" style="--bg:url(/img/${esc(x.cat)}.webp);--pos:${pos}" aria-hidden="true"><img class="pol" src="${esc(x.avatar)}&s=${px}" alt="" loading="lazy" decoding="async" style="--r:${rot.toFixed(1)}deg"><span class="tp" style="--r:${(-rot * 1.6).toFixed(1)}deg"></span></figure>`;
+}
+function card(x, L, p, size) {
   const t = S[L];
   const m24 = metric(x, '24h', L), m7 = metric(x, '7d', L);
   const [owner, name] = x.repo.split('/');
   const q = (x.repo + ' ' + (x.one[L] || '') + ' ' + (x.who[L] || '') + ' ' + (x.topics || []).join(' ')).toLowerCase();
   const mm = (m, cls) => `<div class="m ${cls} k-${m.kind}"><strong>${signed(m.v, L)}</strong><small>${esc(m.label)}</small></div>`;
-  return `<li class="card" data-repo="${esc(x.repo)}" data-cat="${esc(x.cat)}" data-lang="${esc(x.lang || '')}" data-s24="${x.s24}" data-s7="${x.s7}" data-q="${esc(q)}">
-${x.rank24 <= 18 || x.rank7 <= 12 ? `<figure class="ph"><img src="${og(x.repo)}" alt="" loading="lazy" decoding="async" width="640" height="320" onerror="this.parentNode.remove()"></figure>` : ''}
-<span class="rk" data-r24="${x.rank24}" data-r7="${x.rank7}">${String(p === '7d' ? x.rank7 : x.rank24).padStart(2, '0')}</span>
-<div class="ch"><img src="${esc(x.avatar)}&s=64" alt="" width="28" height="28" loading="lazy" decoding="async"><h3><a class="stretch" href="/${L}/r/${esc(x.repo)}/" data-open="${esc(x.repo)}"><span class="ow">${esc(owner)}/</span><span class="nm">${esc(name)}</span></a></h3></div>
+  const pic = size === 's' ? `<span class="thumb" style="background-image:url(/img/${esc(x.cat)}.webp)" aria-hidden="true"></span>` : collage(x, size === 'l' ? 360 : 240);
+  return `<li class="card sz-${size}" data-repo="${esc(x.repo)}" data-cat="${esc(x.cat)}" data-lang="${esc(x.lang || '')}" data-s24="${x.s24}" data-s7="${x.s7}" data-q="${esc(q)}">
+${pic}<span class="rk" data-r24="${x.rank24}" data-r7="${x.rank7}">${String(p === '7d' ? x.rank7 : x.rank24).padStart(2, '0')}</span>
+<div class="cb"><div class="ch"><img class="av" src="${esc(x.avatar)}&s=64" alt="" width="26" height="26" loading="lazy" decoding="async"><h3><a class="stretch" href="/${L}/r/${esc(x.repo)}/" data-open="${esc(x.repo)}"><span class="ow">${esc(owner)}/</span><span class="nm">${esc(name)}</span></a></h3></div>
 <p class="one">${esc(x.one[L])}</p>
-<p class="who"><span>${esc(t.who)}</span>${esc(x.who[L])}</p>
+${size !== 's' ? `<p class="who"><span>${esc(t.who)}</span>${esc(x.who[L])}</p>` : ''}
 <div class="mt">${mm(m24, 'p24')}${mm(m7, 'p7')}${spark(x.spark)}</div>
-<div class="meta"><span class="st">${STAR}${fmt(x.stars, L)}</span>${x.lang ? `<span>${esc(x.lang)}</span>` : ''}<span class="tag c-${esc(x.cat)}">${esc(t.cats[x.cat] || x.cat)}</span></div>
+<div class="meta"><span class="st">${STAR}${fmt(x.stars, L)}</span>${x.lang ? `<span>${esc(x.lang)}</span>` : ''}<span class="tag">${esc(t.cats[x.cat] || x.cat)}</span></div></div>
 </li>`;
 }
 
@@ -190,42 +195,59 @@ async function home(env, L, url, origin) {
   const sorted = p === '7d' ? [...items].sort((a, b) => b.s7 - a.s7) : items;
   const stale = board && Date.now() - Date.parse(board.lastGoodAt || board.generatedAt) > STALE_MS;
   const langs = [...new Set(items.map(x => x.lang).filter(Boolean))].sort((a, b) => items.filter(x => x.lang === b).length - items.filter(x => x.lang === a).length).slice(0, 14);
-  const cats = CATKEYS.filter(c => items.some(x => x.cat === c));
-  const top = items[0];
+  const catCount = c => items.filter(x => x.cat === c).length;
+  const cats = CATKEYS.filter(c => c !== 'other' && catCount(c) > 0);
   const draft = xDraft(items);
-  const tick = items.slice(0, 10).map(x => { const m = metric(x, '24h', L); return `<span><b>${esc(x.repo)}</b> <i>${signed(m.v, L)}</i></span>`; }).join('');
+  const tick = items.slice(0, 12).map(x => { const m = metric(x, '24h', L); return `<span><b>${esc(x.repo)}</b> <i>${signed(m.v, L)}</i></span>`; }).join('<span class="sep">✦</span>');
   const archive = days ? Object.keys(days).sort().reverse().filter(d => d !== new Date().toISOString().slice(0, 10)).slice(0, 7).map(d => {
     const w = (days[d] || [])[0]; if (!w) return '';
     return `<li><time>${esc(d)}</time><a href="/${L}/r/${esc(w.repo)}/">${esc(w.repo)}</a><span>${signed(w.s24, L)}</span></li>`;
   }).join('') : '';
   const runRows = (runs || []).slice(0, 6).map(r => `<li><time>${esc(utc(r.at))}</time><span>${r.trendingPages}/11 ${esc(t.runPages)}</span><span>${r.graphql} ${esc(t.runRepos)}</span><span class="${r.errors ? 'bad' : 'ok'}">${r.errors} ${esc(t.runErr)}</span></li>`).join('');
-  const html = head(L, { title: t.title, desc: t.desc, path: '/', origin, noindex: !origin.endsWith('incidental.site') })
+  const [f1, f2, f3, ...restTop] = items;
+  const rising = items.slice(3, 9);
+  const maxRise = Math.max(1, ...rising.map(x => metric(x, '24h', L).v));
+  const totalStars = items.reduce((s, x) => s + (x.stars || 0), 0);
+  const topCat = cats.slice().sort((a, b) => catCount(b) - catCount(a))[0];
+  const feat = (x, cls) => { if (!x) return ''; const m = metric(x, '24h', L); const [o, n] = x.repo.split('/'); return `<article class="feat ${cls}" data-repo="${esc(x.repo)}">
+${collage(x, cls === 'f1' ? 460 : 300, 'fph')}
+<span class="fno">${String(x.rank24).padStart(2, '0')}</span>
+<div class="fbody"><p class="fcat">${esc(t.cats[x.cat] || x.cat)}${x.lang ? ` · ${esc(x.lang)}` : ''}</p>
+<h3><a class="stretch" href="/${L}/r/${esc(x.repo)}/" data-open="${esc(x.repo)}"><span class="ow">${esc(o)}/</span>${esc(n)}</a></h3>
+<p class="one">${esc(x.one[L])}</p>${cls === 'f1' ? `<p class="who"><span>${esc(t.who)}</span>${esc(x.who[L])}</p>` : ''}
+<div class="fnum"><strong>${signed(m.v, L)}</strong><small>${esc(m.label)}</small></div>${cls === 'f1' ? spark(x.spark, 260, 56, 'spark big') : ''}</div></article>`; };
+  const html = head(L, { title: t.title, desc: t.desc, path: '/', origin, noindex: !origin.endsWith('incidental.site'), extra: `<link rel="preload" as="image" href="/img/hero.webp" imagesrcset="/img/hero-900.webp 900w, /img/hero.webp 1800w" imagesizes="100vw">` })
     + topbar(L, '/', origin)
     + `<main id="main" data-period="${p}">
-<section class="hero"><div class="wrap hero-in"><div class="hero-txt">
-<p class="kicker"><span class="dot"></span>${esc(t.kicker)}</p>
+<section class="hero"><picture class="hbg" aria-hidden="true"><img src="/img/hero.webp" srcset="/img/hero-900.webp 900w, /img/hero.webp 1800w" sizes="100vw" alt="" fetchpriority="high"></picture><div class="sweep" aria-hidden="true"></div>
+<div class="wrap hero-in"><p class="kicker"><span class="dot"></span>${esc(t.kicker)}</p>
 <h1><span>${esc(t.h1a)}</span> <em>${esc(t.h1b)}</em></h1>
 <p class="lede">${esc(t.lede)}</p>
-<dl class="stats"><div><dt>${esc(t.updated)}</dt><dd class="mono">${board ? `<time class="ago" datetime="${esc(board.generatedAt)}" data-tpl="${esc(t.ago)}">${esc(ago(board.generatedAt, L))}</time><small>${esc(utc(board.generatedAt))}</small>` : '—'}</dd></div><div><dt>${esc(t.tracked)}</dt><dd class="mono">${fmt(items.length, L)}</dd></div><div><dt>${esc(t.coverage)}</dt><dd class="mono">${board ? fmt(board.coverageHours, L) + ' ' + esc(t.hours) : '—'}</dd></div><div><dt>${esc(t.next)}</dt><dd class="mono">${esc(t.hourly)}</dd></div></dl>
-</div><div class="collage" aria-hidden="true">${items.slice(0, 9).map((x, i) => `<figure class="cl c${i % 3}"><img src="${og(x.repo)}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async" onerror="this.style.visibility='hidden'"><figcaption><b>${esc(x.repo.split('/')[1])}</b><i>${signed(metric(x, '24h', L).v, L)}</i></figcaption></figure>`).join('')}</div></div>
-${tick ? `<div class="ticker" aria-hidden="true"><div class="tk">${tick}${tick}</div></div>` : ''}</section>
+<dl class="stats"><div class="live"><dt>${esc(t.updated)}</dt><dd>${board ? `<time class="ago" datetime="${esc(board.generatedAt)}" data-tpl="${esc(t.ago)}">${esc(ago(board.generatedAt, L))}</time><small>${esc(utc(board.generatedAt))}</small>` : '—'}</dd></div><div><dt>${esc(t.tracked)}</dt><dd>${fmt(items.length, L)}</dd></div><div><dt>${esc(t.coverage)}</dt><dd>${board ? fmt(board.coverageHours, L) + '<small>' + esc(t.hours) + '</small>' : '—'}</dd></div><div><dt>${esc(t.next)}</dt><dd>${esc(t.hourly)}</dd></div></dl></div>
+${tick ? `<div class="ticker" aria-hidden="true"><div class="tk">${tick}<span class="sep">✦</span>${tick}<span class="sep">✦</span></div></div>` : ''}</section>
 ${stale ? `<p class="stale wrap" role="status">${esc(T(L, 'stale', { t: utc(board.lastGoodAt) }))}</p>` : ''}
-<section class="board wrap" id="board" aria-label="${esc(t.title)}">
+${f1 ? `<section class="tops wrap rv" aria-labelledby="ft-h"><header class="sh"><p class="eyebrow">01</p><h2 id="ft-h">${esc(t.featTitle)}</h2><p class="sub">${esc(t.featSub)}</p></header>
+<div class="tgrid">${feat(f1, 'f1')}${feat(f2, 'f2')}${feat(f3, 'f3')}
+<aside class="rising"><h3>${esc(t.rising)}</h3><ol>${rising.map(x => { const m = metric(x, '24h', L); return `<li data-repo="${esc(x.repo)}"><span class="rn">${String(x.rank24).padStart(2, '0')}</span><img src="${esc(x.avatar)}&s=64" alt="" width="34" height="34" loading="lazy"><div><a class="stretch" href="/${L}/r/${esc(x.repo)}/" data-open="${esc(x.repo)}">${esc(x.repo.split('/')[1])}</a><i style="--w:${Math.round(100 * m.v / maxRise)}%"></i></div><b>${signed(m.v, L)}</b></li>`; }).join('')}</ol></aside></div></section>` : ''}
+${items.length ? `<section class="band rv" aria-label="${esc(t.tracked)}"><div class="wrap bin"><div><strong>${fmt(totalStars, L)}</strong><span>${esc(t.bandStars)}</span></div><div><strong>${signed(metric(f1, '24h', L).v, L)}</strong><span>${esc(t.bandTop)} · ${esc(f1.repo.split('/')[1])}</span></div><div><strong>${esc(t.cats[topCat] || '')}</strong><span>${esc(t.bandCat)} · ${esc(T(L, 'repos', { n: catCount(topCat) }))}</span></div><div><strong>${fmt(items.length, L)}</strong><span>${esc(t.tracked)}</span></div></div></section>` : ''}
+${cats.length ? `<section class="groups wrap rv" aria-labelledby="gr-h"><header class="sh"><p class="eyebrow">02</p><h2 id="gr-h">${esc(t.groupsTitle)}</h2><p class="sub">${esc(t.groupsSub)}</p></header><div class="ggrid">${cats.map((c, i) => { const lead = items.find(x => x.cat === c); return `<a class="gtile g${i}" href="?cat=${c}#board" data-gcat="${c}"><img src="/img/${c}.webp" alt="" loading="lazy" decoding="async"><span class="gn">${esc(t.cats[c])}</span><span class="gc">${esc(T(L, 'repos', { n: catCount(c) }))}</span>${lead ? `<span class="gl">${esc(t.leader)} · ${esc(lead.repo.split('/')[1])} <b>${signed(metric(lead, '24h', L).v, L)}</b></span>` : ''}</a>`; }).join('')}</div></section>` : ''}
+<section class="board wrap" id="board" aria-labelledby="bd-h"><header class="sh"><p class="eyebrow">03</p><h2 id="bd-h">${esc(t.boardTitle)}</h2><p class="sub">${esc(t.boardSub)}</p></header>
 <div class="ctl">
 <div class="seg" role="group" aria-label="${esc(t.period)}"><a href="?p=24h" data-p="24h"${p === '24h' ? ' aria-current="true"' : ''}>${esc(t.p24)}</a><a href="?p=7d" data-p="7d"${p === '7d' ? ' aria-current="true"' : ''}>${esc(t.p7)}</a></div>
-<div class="chips" role="group" aria-label="${esc(t.category)}"><button type="button" data-cat="" aria-pressed="true">${esc(t.all)}</button>${cats.map(c => `<button type="button" data-cat="${c}" aria-pressed="false">${esc(t.cats[c])}</button>`).join('')}</div>
+<div class="chips" role="group" aria-label="${esc(t.category)}"><button type="button" data-cat="" aria-pressed="true">${esc(t.all)}</button>${CATKEYS.filter(c => catCount(c)).map(c => `<button type="button" data-cat="${c}" aria-pressed="false">${esc(t.cats[c])}</button>`).join('')}</div>
 <div class="filt"><label class="sel"><span class="vh">${esc(t.plang)}</span><select id="flang"><option value="">${esc(t.langAll)}</option>${langs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}</select></label>
 <label class="srch"><span class="vh">${esc(t.search)}</span><input id="fq" type="search" placeholder="${esc(t.search)}" autocomplete="off"></label></div>
 </div>
-${items.length ? `<ol class="grid" id="grid">${sorted.map(x => card(x, L, p)).join('')}</ol><p class="empty" id="empty" hidden>${esc(t.empty)}</p>` : `<p class="empty">${esc(t.noData)}</p>`}
+${items.length ? `<ol class="grid clip" id="grid">${sorted.map((x, i) => card(x, L, p, i < 2 ? 'l' : i < 14 || i % 7 === 3 ? 'm' : 's')).join('')}</ol><p class="empty" id="empty" hidden>${esc(t.empty)}</p>${items.length > 36 ? `<p class="more"><button class="btn pri" type="button" id="more">${esc(T(L, 'showAll', { n: items.length }))}</button></p>` : ''}` : `<p class="empty">${esc(t.noData)}</p>`}
 </section>
-${draft ? `<section class="xd wrap" aria-labelledby="xd-h"><div class="xd-in"><h2 id="xd-h">${esc(t.xTitle)}</h2><p class="xd-note">${esc(t.xNote)}</p><pre id="xdraft" lang="en">${esc(draft)}</pre><p class="xd-foot"><span class="mono">${draft.length}/280 ${esc(t.chars)}</span><button class="btn" type="button" data-copy="#xdraft" data-done="${esc(t.copied)}">${esc(t.copy)}</button></p></div></section>` : ''}
-${archive ? `<section class="arch wrap" aria-labelledby="ar-h"><h2 id="ar-h">${esc(t.archiveTitle)}</h2><ol>${archive}</ol></section>` : ''}
-<section class="method wrap" id="method" aria-labelledby="me-h"><h2 id="me-h">${esc(t.methodTitle)}</h2>
+<div class="wrap duo rv">
+${draft ? `<section class="xd" aria-labelledby="xd-h"><div class="paper"><span class="tape" aria-hidden="true"></span><h2 id="xd-h">${esc(t.xTitle)}</h2><p class="xd-note">${esc(t.xNote)}</p><pre id="xdraft" lang="en">${esc(draft)}</pre><p class="xd-foot"><span>${draft.length}/280 ${esc(t.chars)}</span><button class="btn dark" type="button" data-copy="#xdraft" data-done="${esc(t.copied)}">${esc(t.copy)}</button></p></div></section>` : ''}
+<section class="method" id="method" aria-labelledby="me-h"><h2 id="me-h">${esc(t.methodTitle)}</h2>
 <ol class="steps"><li><span>01</span><p>${esc(t.m1)}</p></li><li><span>02</span><p>${esc(t.m2)}</p></li><li><span>03</span><p>${esc(t.m3)}</p></li><li><span>04</span><p>${esc(t.m4)}</p></li></ol>
-${runRows ? `<div class="runs"><h3>${esc(t.runsTitle)}</h3><ul>${runRows}</ul></div>` : ''}</section>
+${runRows ? `<div class="runs"><h3>$ ${esc(t.runsTitle)}</h3><ul>${runRows}</ul></div>` : ''}${archive ? `<div class="arch"><h3>${esc(t.archiveTitle)}</h3><ol>${archive}</ol></div>` : ''}</section>
+</div>
 </main>
-<dialog class="dlg" id="dlg" aria-labelledby="dt-title"><div class="sheet"><button class="x" type="button" data-close aria-label="${esc(t.close)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6"/></svg></button><div class="dbody" id="dbody"></div></div></dialog>`
+<dialog class="dlg" id="dlg" aria-labelledby="dt-title"><div class="sheet"><button class="x" type="button" data-close aria-label="${esc(t.close)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8"/></svg></button><div class="dbody" id="dbody"></div></div></dialog>`
     + footer(L);
   return html;
 }
