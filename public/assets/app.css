@@ -228,3 +228,45 @@ body.lock{overflow:hidden}
 
 .grid.clip .card.over{display:none}
 .more{text-align:center;margin:26px 0 0}.more .btn{min-height:48px;padding:0 28px;font-size:15px}
+/* Chinese display faces (subsets of Smiley Sans / Noto Sans TC Black, renamed per OFL; see scripts/build-fonts.sh) */
+@font-face{font-family:'SR Display SC';src:url(/fonts/sr-display-sc.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+2000-206F,U+3000-303F,U+4E00-9FFF,U+FF00-FFEF}
+@font-face{font-family:'SR Display TC';src:url(/fonts/sr-display-tc.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+2000-206F,U+3000-303F,U+4E00-9FFF,U+FF00-FFEF}
+.loc-zh-cn{--disp:Anton,'SR Display SC',"PingFang SC","Noto Sans SC","Microsoft YaHei",Impact,sans-serif}
+.loc-zh-tw{--disp:Anton,'SR Display TC',"PingFang TC","Noto Sans TC","Microsoft JhengHei",Impact,sans-serif}
+.loc-zh-cn h1,.loc-zh-cn h2,.loc-zh-cn .gn,.loc-zh-cn .bin strong,.loc-zh-cn .stats dd,.loc-zh-cn .rising h3,.loc-zh-cn .mark{font-synthesis:none}
+.loc-zh-cn h1{font-weight:400;font-size:clamp(58px,9.4vw,138px);line-height:.98;letter-spacing:-.01em}
+.loc-zh-cn h2{font-weight:400;font-size:clamp(40px,5.4vw,76px);line-height:1}
+.loc-zh-cn .gn{font-weight:400;font-size:clamp(28px,3vw,46px)}
+.loc-zh-cn .bin strong{font-weight:400}
+.loc-zh-cn .stats dd{font-weight:400;font-size:30px}
+.loc-zh-cn .rising h3{font-weight:400;font-size:28px}
+.loc-zh-tw h1{font-size:clamp(48px,7.8vw,116px);line-height:1.02;letter-spacing:-.03em}
+.loc-zh-tw h2{letter-spacing:-.02em}
+@media (max-width:640px){.loc-zh-cn h1{font-size:58px}.loc-zh-tw h1{font-size:46px}.loc-zh-cn .stats dd{font-size:26px}}
+/* small-card variants: imagery / colour blocks / data viz */
+.ph.mini{aspect-ratio:2.4/1!important}.ph.mini .pol{width:74px;height:74px}
+.v-neon{background:var(--neon);color:#0A0A09;box-shadow:0 18px 40px -20px #3dff7299}
+.v-neon .one,.v-neon .ch h3,.v-neon .nm{color:#0A0A09}.v-neon .ow,.v-neon .meta,.v-neon .m small,.v-neon .rk{color:#0a0a09b3!important}
+.v-neon .mt{background:#0a0a0914}.v-neon .m strong{color:#0A0A09;font-size:54px}.v-neon .meta .st{color:#0A0A09}.v-neon .tag{background:#0a0a091f;color:#0A0A09}
+.v-neon .spark path{stroke:#0A0A09}.v-neon .spark circle{fill:#0A0A09;filter:none}.v-neon .spark .area{fill:#0a0a0918}.v-neon .spark.building line{stroke:#0a0a0966}
+.v-neon:hover,.v-neon:focus-within{box-shadow:0 0 0 2px #0A0A09,0 22px 50px -18px #3dff72aa}
+.v-bone{background:var(--paper);color:var(--paper-ink)}[data-theme=light] .v-bone{background:#151413;color:#F1EEE6}
+.v-bone .one,.v-bone .ch h3,.v-bone .nm{color:inherit}.v-bone .ow,.v-bone .meta,.v-bone .m small,.v-bone .rk{color:color-mix(in srgb,currentColor 60%,transparent)!important}
+.v-bone .mt{background:color-mix(in srgb,currentColor 7%,transparent)}.v-bone .m strong{color:#0B6B2C}[data-theme=light] .v-bone .m strong{color:var(--neon)}
+.v-bone .meta .st{color:inherit}.v-bone .tag{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit}
+.v-bone .viz.bars i{background:color-mix(in srgb,currentColor 12%,transparent)}.v-bone .viz.bars i::after{background:#0B6B2C;box-shadow:none}[data-theme=light] .v-bone .viz.bars i::after{background:var(--neon)}
+.viz{margin:2px 0 0}
+.viz.bars{display:grid;gap:7px;padding:12px 14px;border-radius:14px;background:var(--s2)}.v-bone .viz.bars{background:color-mix(in srgb,currentColor 6%,transparent)}
+.viz.bars div{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;font:500 11px/1 var(--mono)}
+.viz.bars span{opacity:.7}.viz.bars b{font:400 15px/1 var(--disp);color:var(--neon-ink);min-width:46px;text-align:right}.v-bone .viz.bars b{color:inherit}
+.viz.bars i{display:block;height:10px;border-radius:6px;background:var(--s3);overflow:hidden;position:relative}
+.viz.bars i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:6px;background:var(--neon);box-shadow:0 0 12px #3dff7266;transform-origin:left;animation:grow 1.1s cubic-bezier(.2,.8,.2,1) both}
+.viz.bars small{font-size:11px;opacity:.6;margin-top:2px}
+.viz.ring{display:grid;grid-template-columns:76px 1fr;grid-template-rows:auto auto;align-items:center;column-gap:14px;padding:12px 14px;border-radius:14px;background:var(--s2);position:relative}
+.viz.ring svg{grid-row:1/3;width:76px;height:76px;transform:rotate(-90deg)}
+.viz.ring circle{fill:none;stroke:var(--s3);stroke-width:7}.viz.ring circle.on{stroke:var(--neon);stroke-linecap:round;filter:drop-shadow(0 0 5px #3dff7288);animation:ring 1.3s cubic-bezier(.2,.8,.2,1) both}
+.viz.ring b{font:400 34px/1 var(--disp);color:var(--neon-ink);align-self:end}.viz.ring b small{font-size:16px;margin-left:2px}
+.viz.ring span{font-size:12px;color:var(--mute);align-self:start}
+.v-ring .mt,.v-bars .mt,.v-bone .mt{grid-template-columns:1fr 1fr}
+@keyframes grow{from{transform:scaleX(0)}}@keyframes ring{from{stroke-dasharray:0 151}}
+@media (prefers-reduced-motion:reduce){.viz.bars i::after,.viz.ring circle.on{animation:none}}

@@ -3,7 +3,7 @@ import { S, LOCS, HTMLLANG, NUMLOC, AUTONYM, CATKEYS } from './i18n.js';
 const PROD = 'https://stars.incidental.site';
 const RAW = 'https://raw.githubusercontent.com/SiinXu/star-radar/data/';
 const REPO = 'https://github.com/SiinXu/star-radar';
-const ASSET_V = '20261130e';
+const ASSET_V = '20261130f';
 const STALE_MS = 3 * 3600e3;
 const AIBOTS = /GPTBot|ChatGPT-User|OAI-SearchBot|CCBot|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|PerplexityBot|Google-Extended|Applebot-Extended|Amazonbot|meta-externalagent|FacebookBot|Diffbot|cohere-ai|ImagesiftBot|Omgilibot|YouBot|Timpibot|PetalBot|DataForSeoBot|AI2Bot|Scrapy/i;
 const ROBOTS_AI = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'CCBot', 'ClaudeBot', 'Claude-Web', 'anthropic-ai', 'Bytespider', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'Amazonbot', 'meta-externalagent', 'Diffbot', 'cohere-ai', 'AI2Bot'];
@@ -103,7 +103,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <meta name="theme-color" content="#0B0A09" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#F3EEE4" media="(prefers-color-scheme: light)">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="${origin}/${L}${path}"><meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="${esc(S[L].brand)} RSS" href="/${L}/feed.xml">
-<link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>${L === 'zh-cn' || L === 'zh-tw' ? `<link rel="preload" href="/fonts/sr-display-${L === 'zh-cn' ? 'sc' : 'tc'}.woff2" as="font" type="font/woff2" crossorigin>` : ''}
 <link rel="stylesheet" href="/assets/app.css?v=${ASSET_V}">
 <script>(function(){try{var t=localStorage.getItem('sr_theme');if(!t)t='dark';document.documentElement.dataset.theme=t}catch(e){}})()</script>
 ${extra}</head><body class="${cjk ? 'cjk' : 'latin'} loc-${L}">`;
@@ -130,19 +130,35 @@ function collage(x, px, cls = 'ph') {
   const h = hsh(x.repo), rot = ((h % 9) - 4) * 1.1, pos = `${h % 100}% ${(h >> 7) % 100}%`;
   return `<figure class="${cls}" style="--bg:url(/img/${esc(x.cat)}.webp);--pos:${pos}" aria-hidden="true"><img class="pol" src="${esc(x.avatar)}&s=${px}" alt="" loading="lazy" decoding="async" style="--r:${rot.toFixed(1)}deg"><span class="tp" style="--r:${(-rot * 1.6).toFixed(1)}deg"></span></figure>`;
 }
-function card(x, L, p, size) {
+function bars(x, L, ctx) {
+  const tr = x.trend || {}, rows = [['24h', tr.daily], ['7d', tr.weekly], ['30d', tr.monthly]].filter(r => r[1] > 0);
+  if (rows.length >= 2) { const mx = Math.max(...rows.map(r => r[1])); return `<div class="viz bars" aria-hidden="true">${rows.map(([k, v]) => `<div><span>${k}</span><i style="--w:${Math.max(4, Math.round(v / mx * 100))}%"></i><b>+${fmt(v, L)}</b></div>`).join('')}<small>GitHub Trending</small></div>`; }
+  const top = ctx.catTop[x.cat] || x.stars, pct = Math.max(3, Math.round(x.stars / top * 100));
+  return `<div class="viz bars one" aria-hidden="true"><div><span>★</span><i style="--w:${pct}%"></i><b>${pct}%</b></div><small>${esc(S[L].vsCat)}</small></div>`;
+}
+function ring(x, L, ctx) {
+  const m = metric(x, '24h', L); let pct, lab;
+  if (m.kind !== 'since' && m.v > 0 && ctx.top24 > 0) { pct = m.v / ctx.top24; lab = S[L].vsTop; }
+  else { pct = x.stars / (ctx.catTop[x.cat] || x.stars); lab = S[L].vsCat; }
+  const p = Math.max(.03, Math.min(1, pct)), C = 2 * Math.PI * 24;
+  return `<div class="viz ring" aria-hidden="true"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="24"/><circle class="on" cx="30" cy="30" r="24" stroke-dasharray="${(p * C).toFixed(1)} ${C.toFixed(1)}"/></svg><b>${Math.round(p * 100)}<small>%</small></b><span>${esc(lab)}</span></div>`;
+}
+const SVARS = ['img', 'neon', 'bars', 'bone', 'ring', 'img', 'bars', 'neon', 'ring', 'bone'];
+function card(x, L, p, size, ctx = { i: 0, top24: 0, catTop: {} }) {
   const t = S[L];
   const m24 = metric(x, '24h', L), m7 = metric(x, '7d', L);
   const [owner, name] = x.repo.split('/');
   const q = (x.repo + ' ' + (x.one[L] || '') + ' ' + (x.who[L] || '') + ' ' + (x.topics || []).join(' ')).toLowerCase();
   const mm = (m, cls) => `<div class="m ${cls} k-${m.kind}"><strong>${signed(m.v, L)}</strong><small>${esc(m.label)}</small></div>`;
-  const pic = size === 's' ? `<span class="thumb" style="background-image:url(/img/${esc(x.cat)}.webp)" aria-hidden="true"></span>` : collage(x, size === 'l' ? 360 : 240);
-  return `<li class="card sz-${size}" data-repo="${esc(x.repo)}" data-cat="${esc(x.cat)}" data-lang="${esc(x.lang || '')}" data-s24="${x.s24}" data-s7="${x.s7}" data-q="${esc(q)}">
+  const v = size === 's' ? SVARS[ctx.i % SVARS.length] : '';
+  const pic = size !== 's' ? collage(x, size === 'l' ? 360 : 240) : v === 'img' ? collage(x, 200, 'ph mini') : v === 'neon' || v === 'bone' ? '' : `<span class="thumb" style="background-image:url(/img/${esc(x.cat)}.webp)" aria-hidden="true"></span>`;
+  const viz = v === 'bars' || v === 'bone' ? bars(x, L, ctx) : v === 'ring' ? ring(x, L, ctx) : '';
+  return `<li class="card sz-${size}${v ? ' v-' + v : ''}" data-repo="${esc(x.repo)}" data-cat="${esc(x.cat)}" data-lang="${esc(x.lang || '')}" data-s24="${x.s24}" data-s7="${x.s7}" data-q="${esc(q)}">
 ${pic}<span class="rk" data-r24="${x.rank24}" data-r7="${x.rank7}">${String(p === '7d' ? x.rank7 : x.rank24).padStart(2, '0')}</span>
 <div class="cb"><div class="ch"><img class="av" src="${esc(x.avatar)}&s=64" alt="" width="26" height="26" loading="lazy" decoding="async"><h3><a class="stretch" href="/${L}/r/${esc(x.repo)}/" data-open="${esc(x.repo)}"><span class="ow">${esc(owner)}/</span><span class="nm">${esc(name)}</span></a></h3></div>
 <p class="one">${esc(x.one[L])}</p>
 ${size !== 's' ? `<p class="who"><span>${esc(t.who)}</span>${esc(x.who[L])}</p>` : ''}
-<div class="mt">${mm(m24, 'p24')}${mm(m7, 'p7')}${spark(x.spark)}</div>
+${viz}<div class="mt">${mm(m24, 'p24')}${mm(m7, 'p7')}${v === 'ring' || v === 'bars' || v === 'bone' ? '' : spark(x.spark)}</div>
 <div class="meta"><span class="st">${STAR}${fmt(x.stars, L)}</span>${x.lang ? `<span>${esc(x.lang)}</span>` : ''}<span class="tag">${esc(t.cats[x.cat] || x.cat)}</span></div></div>
 </li>`;
 }
@@ -238,7 +254,7 @@ ${cats.length ? `<section class="groups wrap rv" aria-labelledby="gr-h"><header 
 <div class="filt"><label class="sel"><span class="vh">${esc(t.plang)}</span><select id="flang"><option value="">${esc(t.langAll)}</option>${langs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}</select></label>
 <label class="srch"><span class="vh">${esc(t.search)}</span><input id="fq" type="search" placeholder="${esc(t.search)}" autocomplete="off"></label></div>
 </div>
-${items.length ? `<ol class="grid clip" id="grid">${sorted.map((x, i) => card(x, L, p, i < 2 ? 'l' : i < 14 || i % 7 === 3 ? 'm' : 's')).join('')}</ol><p class="empty" id="empty" hidden>${esc(t.empty)}</p>${items.length > 36 ? `<p class="more"><button class="btn pri" type="button" id="more">${esc(T(L, 'showAll', { n: items.length }))}</button></p>` : ''}` : `<p class="empty">${esc(t.noData)}</p>`}
+${items.length ? `<ol class="grid clip" id="grid">${(() => { const catTop = {}; items.forEach(y => { catTop[y.cat] = Math.max(catTop[y.cat] || 0, y.stars); }); const top24 = Math.max(0, ...items.map(y => metric(y, '24h', L).v)); let si = 0; return sorted.map((x, i) => { const sz = i < 2 ? 'l' : i < 14 || i % 7 === 3 ? 'm' : 's'; return card(x, L, p, sz, { i: sz === 's' ? si++ : 0, top24, catTop }); }).join(''); })()}</ol><p class="empty" id="empty" hidden>${esc(t.empty)}</p>${items.length > 36 ? `<p class="more"><button class="btn pri" type="button" id="more">${esc(T(L, 'showAll', { n: items.length }))}</button></p>` : ''}` : `<p class="empty">${esc(t.noData)}</p>`}
 </section>
 <div class="wrap duo rv">
 ${draft ? `<section class="xd" aria-labelledby="xd-h"><div class="paper"><span class="tape" aria-hidden="true"></span><h2 id="xd-h">${esc(t.xTitle)}</h2><p class="xd-note">${esc(t.xNote)}</p><pre id="xdraft" lang="en">${esc(draft)}</pre><p class="xd-foot"><span>${draft.length}/280 ${esc(t.chars)}</span><button class="btn dark" type="button" data-copy="#xdraft" data-done="${esc(t.copied)}">${esc(t.copy)}</button></p></div></section>` : ''}
@@ -321,7 +337,24 @@ function pickLang(req) {
 
 const HTMLH = (origin, extra = {}) => ({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', ...(origin.endsWith('incidental.site') ? {} : { 'x-robots-tag': 'noindex' }), ...extra });
 
+// Backup scheduler: GitHub's own `schedule` trigger can be late or skipped, so a Workers cron
+// (every 10 min) dispatches the collect workflow whenever no collect run started in the last 55 min.
+// Needs secret GH_DISPATCH_TOKEN (a token allowed to run workflows on SiinXu/star-radar).
+async function backupCron(env) {
+  if (!env.GH_DISPATCH_TOKEN) { console.log('cron: no GH_DISPATCH_TOKEN, skip'); return; }
+  const api = 'https://api.github.com/repos/SiinXu/star-radar/actions/workflows/collect.yml';
+  const h = { authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'star-radar-cron', 'x-github-api-version': '2022-11-28' };
+  const r = await fetch(`${api}/runs?per_page=5`, { headers: h });
+  if (!r.ok) { console.log('cron: list runs failed', r.status); return; }
+  const runs = (await r.json()).workflow_runs || [];
+  const fresh = runs.find(x => Date.now() - Date.parse(x.created_at) < 55 * 60000 || x.status === 'queued' || x.status === 'in_progress');
+  if (fresh) { console.log('cron: recent run exists, skip', fresh.id, fresh.event, fresh.created_at); return; }
+  const d = await fetch(`${api}/dispatches`, { method: 'POST', headers: h, body: JSON.stringify({ ref: 'main', inputs: { source: 'worker-cron' } }) });
+  console.log('cron: dispatched collect', d.status, 'last run', runs[0] && runs[0].created_at);
+}
+
 export default {
+  async scheduled(ev, env, ctx) { ctx.waitUntil(backupCron(env)); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = url.origin;
