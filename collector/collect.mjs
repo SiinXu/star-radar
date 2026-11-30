@@ -161,7 +161,7 @@ for (const [r, arr] of Object.entries(snap)) {
 }
 
 // ---------- 5. Deterministic classification (no AI calls): keywords from description, topics, README ----------
-const CLS_V = 1;
+const CLS_V = 2;
 async function readme(repo) {
   try {
     const r = await gh(`https://api.github.com/repos/${repo}/readme`, { headers: { accept: 'application/vnd.github.raw' } });

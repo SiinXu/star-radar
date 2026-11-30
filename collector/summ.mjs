@@ -114,7 +114,8 @@ export function classify({ repo, desc, topics, readme }) {
   const ai = AI_RE.test(head) || (topics || []).some(t => /^(ai|llm|llms|machine-learning|deep-learning|ai-agents?|agents|mcp|rag|generative-ai|chatgpt|openai|claude|nlp|computer-vision|artificial-intelligence)$/.test(t)) || (AI_RE.test((readme || '').slice(0, 1500)) && /\b(llm|ai agents?|large language model|machine learning)\b/i.test(readme || ''));
   const cat = (CAT_RULES.find(([, re]) => re.test(head)) || CAT_RULES.find(([, re]) => re.test(full)) || ['other'])[0];
   const kind = (KIND_RULES.find(([, re]) => re.test(head)) || KIND_RULES.find(([, re]) => re.test(full.slice(0, 1200))) || ['project'])[0];
-  const feats = FEAT_RULES.filter(([k, re]) => re.test(full) && !(k === 'cli' && kind === 'cli') && !(k === 'mcp' && kind === 'server')).map(([k]) => k)
+  const near = `${head} ${(readme || '').slice(0, 1200)}`;
+  const feats = FEAT_RULES.filter(([k, re]) => re.test(near) && !(k === 'cli' && kind === 'cli') && !(k === 'mcp' && kind === 'server')).map(([k]) => k)
     .filter(k => !(cat === 'multimodal' && (k === 'voice' || k === 'video' || k === 'image') && false)).slice(0, 3);
   return { ai, cat, kind, feats };
 }

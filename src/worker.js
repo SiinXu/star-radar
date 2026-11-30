@@ -1,34 +1,12 @@
-import { DurableObject } from 'cloudflare:workers';
 import { S, LOCS, HTMLLANG, NUMLOC, AUTONYM, CATKEYS } from './i18n.js';
-import { enrichOne, MODEL } from './enrich.js';
 
 const PROD = 'https://stars.incidental.site';
 const RAW = 'https://raw.githubusercontent.com/SiinXu/star-radar/data/';
 const REPO = 'https://github.com/SiinXu/star-radar';
 const ASSET_V = '20261130a';
 const STALE_MS = 3 * 3600e3;
-
-// ---------------- storage: enrichment (Durable Object, SQLite) ----------------
-export class Store extends DurableObject {
-  constructor(ctx, env) {
-    super(ctx, env);
-    const q = ctx.storage.sql;
-    q.exec(`CREATE TABLE IF NOT EXISTS enr (repo TEXT PRIMARY KEY, ai INTEGER, cat TEXT, one TEXT, who TEXT, src TEXT, model TEXT, at TEXT, tries INTEGER DEFAULT 0, err TEXT)`);
-    q.exec(`CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, msg TEXT)`);
-  }
-  all() { return this.ctx.storage.sql.exec('SELECT repo, ai, cat, one, who, src, model, at, tries, err FROM enr').toArray(); }
-  put(repo, o) {
-    this.ctx.storage.sql.exec(`INSERT INTO enr (repo, ai, cat, one, who, src, model, at, tries, err) VALUES (?,?,?,?,?,?,?,?,0,NULL)
-      ON CONFLICT(repo) DO UPDATE SET ai=excluded.ai, cat=excluded.cat, one=excluded.one, who=excluded.who, src=excluded.src, model=excluded.model, at=excluded.at, err=NULL`,
-      repo, o.ai ? 1 : 0, o.cat, o.one ? JSON.stringify(o.one) : null, o.who ? JSON.stringify(o.who) : null, o.src, o.model, new Date().toISOString());
-  }
-  fail(repo, err) {
-    this.ctx.storage.sql.exec(`INSERT INTO enr (repo, tries, err, at) VALUES (?,1,?,?) ON CONFLICT(repo) DO UPDATE SET tries=tries+1, err=excluded.err, at=excluded.at`, repo, err, new Date().toISOString());
-  }
-  addLog(msg) { this.ctx.storage.sql.exec('INSERT INTO log (at, msg) VALUES (?,?)', new Date().toISOString(), msg); this.ctx.storage.sql.exec('DELETE FROM log WHERE id < (SELECT MAX(id) - 200 FROM log)'); }
-  logs() { return this.ctx.storage.sql.exec('SELECT at, msg FROM log ORDER BY id DESC LIMIT 30').toArray(); }
-}
-const store = env => env.STORE.get(env.STORE.idFromName('main'));
+const AIBOTS = /GPTBot|ChatGPT-User|OAI-SearchBot|CCBot|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|PerplexityBot|Google-Extended|Applebot-Extended|Amazonbot|meta-externalagent|FacebookBot|Diffbot|cohere-ai|ImagesiftBot|Omgilibot|YouBot|Timpibot|PetalBot|DataForSeoBot|AI2Bot|Scrapy/i;
+const ROBOTS_AI = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'CCBot', 'ClaudeBot', 'Claude-Web', 'anthropic-ai', 'Bytespider', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'Amazonbot', 'meta-externalagent', 'Diffbot', 'cohere-ai', 'AI2Bot'];
 
 // ---------------- data loading (memoised per isolate) ----------------
 const memo = {};
@@ -51,23 +29,14 @@ async function rawJSON(name, ttl = 60) {
     return null;
   }
 }
-async function enrichMap(env, fresh) {
-  if (!fresh && memo.enr && Date.now() - memo.enr.t < 60000) return memo.enr.v;
-  const rows = await store(env).all();
-  const v = {};
-  for (const r of rows) v[r.repo] = { ai: r.ai, cat: r.cat, one: r.one ? JSON.parse(r.one) : null, who: r.who ? JSON.parse(r.who) : null, src: r.src, model: r.model, at: r.at, tries: r.tries, err: r.err };
-  memo.enr = { t: Date.now(), v };
-  return v;
-}
 async function model(env) {
-  const [board, enr] = await Promise.all([rawJSON('board.json'), enrichMap(env)]);
-  if (!board) return { board: null, items: [], enr };
-  const items = [];
-  for (const x of board.items || []) { const e = enr[x.repo]; if (e && e.ai === 1 && e.one && e.who) items.push({ ...x, cat: e.cat, one: e.one, who: e.who, en: e }); }
+  const board = await rawJSON('board.json');
+  if (!board) return { board: null, items: [] };
+  const items = (board.items || []).filter(x => x.one && x.who);
   items.sort((a, b) => b.s24 - a.s24);
   items.forEach((x, i) => x.rank24 = i + 1);
-  const by7 = [...items].sort((a, b) => b.s7 - a.s7); by7.forEach((x, i) => x.rank7 = i + 1);
-  return { board, items, enr };
+  [...items].sort((a, b) => b.s7 - a.s7).forEach((x, i) => x.rank7 = i + 1);
+  return { board, items };
 }
 
 // ---------------- helpers ----------------
@@ -120,6 +89,8 @@ function chart(points, L) {
 }
 
 const STAR = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .9l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 11.7 3.7 14l.9-4.8L1.1 5.9l4.8-.6z"/></svg>';
+const og = repo => `/og/${repo}.png`;
+function ago(iso, L) { const n = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return S[L].ago.replace('{n}', n); }
 const ARROW = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12L12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 
 // ---------------- page shell ----------------
@@ -134,7 +105,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="${esc(S[L].brand)} RSS" href="/${L}/feed.xml">
 <link rel="preload" href="/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/app.css?v=${ASSET_V}">
-<script>(function(){try{var t=localStorage.getItem('sr_theme');if(!t)t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t}catch(e){}})()</script>
+<script>(function(){try{var t=localStorage.getItem('sr_theme');if(!t)t='dark';document.documentElement.dataset.theme=t}catch(e){}})()</script>
 ${extra}</head><body class="${cjk ? 'cjk' : 'latin'} loc-${L}">`;
 }
 
@@ -161,7 +132,7 @@ function card(x, L, p) {
   const q = (x.repo + ' ' + (x.one[L] || '') + ' ' + (x.who[L] || '') + ' ' + (x.topics || []).join(' ')).toLowerCase();
   const mm = (m, cls) => `<div class="m ${cls} k-${m.kind}"><strong>${signed(m.v, L)}</strong><small>${esc(m.label)}</small></div>`;
   return `<li class="card" data-repo="${esc(x.repo)}" data-cat="${esc(x.cat)}" data-lang="${esc(x.lang || '')}" data-s24="${x.s24}" data-s7="${x.s7}" data-q="${esc(q)}">
-<div class="glow" aria-hidden="true"></div>
+${x.rank24 <= 18 || x.rank7 <= 12 ? `<figure class="ph"><img src="${og(x.repo)}" alt="" loading="lazy" decoding="async" width="640" height="320" onerror="this.parentNode.remove()"></figure>` : ''}
 <span class="rk" data-r24="${x.rank24}" data-r7="${x.rank7}">${String(p === '7d' ? x.rank7 : x.rank24).padStart(2, '0')}</span>
 <div class="ch"><img src="${esc(x.avatar)}&s=64" alt="" width="28" height="28" loading="lazy" decoding="async"><h3><a class="stretch" href="/${L}/r/${esc(x.repo)}/" data-open="${esc(x.repo)}"><span class="ow">${esc(owner)}/</span><span class="nm">${esc(name)}</span></a></h3></div>
 <p class="one">${esc(x.one[L])}</p>
@@ -189,7 +160,7 @@ function detail(x, L, { modal, rank }) {
 <dl class="facts">${row(t.firstSeen, esc(utc(x.firstSeen)))}${x.created ? row(t.created, esc(day(x.created))) : ''}${x.pushed ? row(t.pushed, esc(day(x.pushed))) : ''}${x.license ? row(t.license, esc(x.license)) : ''}${row(t.forks, fmt(x.forks || 0, L))}</dl>
 ${x.topics && x.topics.length ? `<p class="topics"><span>${esc(t.topics)}</span>${x.topics.map(s => `<code>${esc(s)}</code>`).join('')}</p>` : ''}
 ${showDesc ? `<blockquote class="orig"><span>${esc(t.origDesc)}</span>${esc(x.desc)}</blockquote>` : ''}
-<p class="note">${esc(t.aiNote)} (${esc(x.en.model.replace('@cf/', ''))}, ${esc(day(x.en.at))})${x.trend ? ' ' + esc(T(L, 'trendNote', { t: utc(x.trend.at) })) : ''}</p>
+<p class="note">${esc(t.aiNote)}${x.trend ? ' ' + esc(T(L, 'trendNote', { t: utc(x.trend.at) })) : ''}</p>
 <div class="acts"><a class="btn pri" href="${esc(x.url)}" rel="noopener" data-out="github">${esc(t.github)} ${ARROW}</a>${x.home ? `<a class="btn" href="${esc(x.home)}" rel="noopener nofollow" data-out="home">${esc(t.home)} ${ARROW}</a>` : ''}${modal ? `<a class="btn" href="/${L}/r/${esc(x.repo)}/">${esc(t.full)}</a>` : ''}<button class="btn" type="button" data-copy-link="/${L}/r/${esc(x.repo)}/" data-done="${esc(t.copied)}">${esc(t.copyLink)}</button></div>
 </article>`;
 }
@@ -224,19 +195,20 @@ async function home(env, L, url, origin) {
   const draft = xDraft(items);
   const tick = items.slice(0, 10).map(x => { const m = metric(x, '24h', L); return `<span><b>${esc(x.repo)}</b> <i>${signed(m.v, L)}</i></span>`; }).join('');
   const archive = days ? Object.keys(days).sort().reverse().filter(d => d !== new Date().toISOString().slice(0, 10)).slice(0, 7).map(d => {
-    const w = (days[d] || []).find(r => r.one); if (!w) return '';
+    const w = (days[d] || [])[0]; if (!w) return '';
     return `<li><time>${esc(d)}</time><a href="/${L}/r/${esc(w.repo)}/">${esc(w.repo)}</a><span>${signed(w.s24, L)}</span></li>`;
   }).join('') : '';
   const runRows = (runs || []).slice(0, 6).map(r => `<li><time>${esc(utc(r.at))}</time><span>${r.trendingPages}/11 ${esc(t.runPages)}</span><span>${r.graphql} ${esc(t.runRepos)}</span><span class="${r.errors ? 'bad' : 'ok'}">${r.errors} ${esc(t.runErr)}</span></li>`).join('');
   const html = head(L, { title: t.title, desc: t.desc, path: '/', origin, noindex: !origin.endsWith('incidental.site') })
     + topbar(L, '/', origin)
     + `<main id="main" data-period="${p}">
-<section class="hero"><canvas class="dither" aria-hidden="true"></canvas><div class="wrap hero-in">
+<section class="hero"><div class="wrap hero-in"><div class="hero-txt">
 <p class="kicker"><span class="dot"></span>${esc(t.kicker)}</p>
 <h1><span>${esc(t.h1a)}</span> <em>${esc(t.h1b)}</em></h1>
 <p class="lede">${esc(t.lede)}</p>
-<dl class="stats"><div><dt>${esc(t.updated)}</dt><dd class="mono">${board ? esc(utc(board.generatedAt)) : '—'}</dd></div><div><dt>${esc(t.tracked)}</dt><dd class="mono">${fmt(items.length, L)}</dd></div><div><dt>${esc(t.coverage)}</dt><dd class="mono">${board ? fmt(board.coverageHours, L) + ' ' + esc(t.hours) : '—'}</dd></div><div><dt>${esc(t.next)}</dt><dd class="mono">${esc(t.hourly)}</dd></div></dl>
-</div>${tick ? `<div class="ticker" aria-hidden="true"><div class="tk">${tick}${tick}</div></div>` : ''}</section>
+<dl class="stats"><div><dt>${esc(t.updated)}</dt><dd class="mono">${board ? `<time class="ago" datetime="${esc(board.generatedAt)}" data-tpl="${esc(t.ago)}">${esc(ago(board.generatedAt, L))}</time><small>${esc(utc(board.generatedAt))}</small>` : '—'}</dd></div><div><dt>${esc(t.tracked)}</dt><dd class="mono">${fmt(items.length, L)}</dd></div><div><dt>${esc(t.coverage)}</dt><dd class="mono">${board ? fmt(board.coverageHours, L) + ' ' + esc(t.hours) : '—'}</dd></div><div><dt>${esc(t.next)}</dt><dd class="mono">${esc(t.hourly)}</dd></div></dl>
+</div><div class="collage" aria-hidden="true">${items.slice(0, 9).map((x, i) => `<figure class="cl c${i % 3}"><img src="${og(x.repo)}" alt="" loading="${i < 3 ? 'eager' : 'lazy'}" decoding="async" onerror="this.style.visibility='hidden'"><figcaption><b>${esc(x.repo.split('/')[1])}</b><i>${signed(metric(x, '24h', L).v, L)}</i></figcaption></figure>`).join('')}</div></div>
+${tick ? `<div class="ticker" aria-hidden="true"><div class="tk">${tick}${tick}</div></div>` : ''}</section>
 ${stale ? `<p class="stale wrap" role="status">${esc(T(L, 'stale', { t: utc(board.lastGoodAt) }))}</p>` : ''}
 <section class="board wrap" id="board" aria-label="${esc(t.title)}">
 <div class="ctl">
@@ -274,13 +246,12 @@ async function feed(env, L, origin) {
   const t = S[L];
   const { items, board } = await model(env);
   const days = await rawJSON('days.json', 300) || {};
-  const enr = await enrichMap(env);
   const entries = [];
   const today = new Date().toISOString().slice(0, 10);
   if (items.length) entries.push({ d: today, list: items.slice(0, 10).map(x => ({ repo: x.repo, s24: x.s24, one: x.one[L] })) , at: board.generatedAt });
   for (const d of Object.keys(days).sort().reverse()) {
     if (d === today) continue;
-    const list = (days[d] || []).filter(r => enr[r.repo] && enr[r.repo].one).map(r => ({ repo: r.repo, s24: r.s24, one: enr[r.repo].one[L] }));
+    const list = (days[d] || []).map(r => ({ repo: r.repo, s24: r.s24, one: (items.find(i => i.repo === r.repo) || {}).one?.[L] || '' }));
     if (list.length) entries.push({ d, list, at: d + 'T23:59:00Z' });
     if (entries.length >= 20) break;
   }
@@ -299,7 +270,7 @@ async function llms(env, origin) {
 - Star counts: GitHub GraphQL API, recorded hourly by GitHub Actions (${REPO}/blob/main/.github/workflows/collect.yml).
 - 24h / 7d gain = current snapshot minus the snapshot 24 h / 7 days earlier. When a repo has less history, the site says "since first tracked" and shows GitHub Trending's own number (github.com/trending) separately, labeled with its source and time.
 - Candidates: GitHub Trending (daily/weekly/monthly) + a daily GitHub Search pass over AI topics.
-- Summaries: Workers AI (${MODEL}) from the README/description only.
+- Summaries: deterministic keyword rules over each repo's README/description/topics (no AI calls), translated by fixed templates into 10 languages.
 
 ## Pages
 - Chinese (default): ${origin}/zh-cn/  · English: ${origin}/en/  · Other: ${LOCS.filter(l => !['zh-cn', 'en'].includes(l)).map(l => `${origin}/${l}/`).join(' ')}
@@ -328,56 +299,46 @@ function pickLang(req) {
 
 const HTMLH = (origin, extra = {}) => ({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', ...(origin.endsWith('incidental.site') ? {} : { 'x-robots-tag': 'noindex' }), ...extra });
 
-async function enrichRun(env, n = 6) {
-  const board = await rawJSON('board.json', 30);
-  if (!board) return { done: 0, msg: 'no board' };
-  const enr = await enrichMap(env, true);
-  const st = store(env);
-  const queue = (board.items || []).filter(x => { const e = enr[x.repo]; return !e || (e.ai == null && (e.tries || 0) < 3); }).sort((a, b) => b.s24 - a.s24).slice(0, n);
-  let ok = 0, bad = 0; const notes = [];
-  for (const x of queue) {
-    const r = await enrichOne(env, x);
-    if (r.ok) { await st.put(x.repo, r.ok); ok++; notes.push(x.repo + (r.ok.ai ? ':ai' : ':no')); }
-    else { await st.fail(x.repo, r.err); bad++; notes.push(x.repo + ':x ' + r.err); }
-  }
-  memo.enr = null;
-  const left = (board.items || []).filter(x => !enr[x.repo]).length - ok;
-  if (queue.length) await st.addLog(`enrich ok=${ok} bad=${bad} left≈${left} ${notes.join(' ')}`.slice(0, 900));
-  return { ok, bad, left, notes };
-}
-
 export default {
-  async scheduled(ev, env, ctx) { ctx.waitUntil(enrichRun(env, 6)); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = url.origin;
     const p = url.pathname;
     try {
-      if (p === '/') return new Response(null, { status: 302, headers: { location: `/${pickLang(req)}/`, 'cache-control': 'no-store', vary: 'accept-language, cookie' } });
-      if (p === '/__enrich') {
-        if (!env.ADMIN_KEY || req.headers.get('authorization') !== 'Bearer ' + env.ADMIN_KEY) return new Response('no', { status: 403 });
-        return J(await enrichRun(env, +(url.searchParams.get('n') || 6)), 200, { 'cache-control': 'no-store' });
+      const ua = req.headers.get('user-agent') || '';
+      if (AIBOTS.test(ua)) return new Response('Automated AI crawling is not allowed. See /robots.txt', { status: 403, headers: { 'content-type': 'text/plain' } });
+      if (p.startsWith('/api/')) {
+        const sfs = req.headers.get('sec-fetch-site'), ref = req.headers.get('referer') || '';
+        if (!(sfs === 'same-origin' || ref.startsWith(origin + '/'))) return J({ error: 'same-origin only' }, 403, { 'cache-control': 'no-store' });
+        if (env.RL) { const { success } = await env.RL.limit({ key: req.headers.get('cf-connecting-ip') || 'x' }); if (!success) return J({ error: 'rate limited' }, 429, { 'retry-after': '60' }); }
       }
+      if (p === '/') return new Response(null, { status: 302, headers: { location: `/${pickLang(req)}/`, 'cache-control': 'no-store', vary: 'accept-language, cookie' } });
       if (p === '/api/board.json') {
         const { board, items } = await model(env);
         if (!board) return J({ error: 'no data yet' }, 503);
-        return J({ generatedAt: board.generatedAt, lastGoodAt: board.lastGoodAt, coverageHours: board.coverageHours, source: 'GitHub GraphQL API snapshots + github.com/trending', items: items.map(({ en, ...x }) => ({ ...x, summaryModel: en.model, summaryAt: en.at })) });
+        const pg = Math.max(1, +(url.searchParams.get('page') || 1)), per = 20;
+        const page = items.slice((pg - 1) * per, pg * per).map(({ spark, ...x }) => x);
+        return J({ page: pg, perPage: per, total: items.length, generatedAt: board.generatedAt, lastGoodAt: board.lastGoodAt, coverageHours: board.coverageHours, source: 'GitHub GraphQL API snapshots + github.com/trending', items: page }, 200, { 'cache-control': 'public, max-age=120' });
       }
-      if (p === '/api/enrichment.json') {
-        const enr = await enrichMap(env);
-        const repos = {};
-        for (const [k, e] of Object.entries(enr)) if (e.ai != null) repos[k] = { ai: e.ai === 1, cat: e.cat, one: e.one, who: e.who, model: e.model, at: e.at };
-        return J({ model: MODEL, repos });
-      }
-      if (p === '/api/log.json') return J(await store(env).logs(), 200, { 'cache-control': 'no-store' });
       if (p === '/x-draft.txt') { const { items } = await model(env); return new Response(xDraft(items) + '\n', { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=300' } }); }
       if (p === '/llms.txt') return new Response(await llms(env, origin), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=600' } });
       if (p === '/feed.xml') return Response.redirect(origin + '/zh-cn/feed.xml', 301);
-      if (p === '/robots.txt') return new Response(origin.endsWith('incidental.site') ? `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain' } });
+      if (p === '/robots.txt') { const prod = origin.endsWith('incidental.site'); return new Response(ROBOTS_AI.map(b => `User-agent: ${b}\nDisallow: /\n`).join('\n') + '\nUser-agent: *\n' + (prod ? `Allow: /\nDisallow: /api/\nDisallow: /x-draft.txt\nSitemap: ${origin}/sitemap.xml\n` : 'Disallow: /\n'), { headers: { 'content-type': 'text/plain' } }); }
       if (p === '/sitemap.xml') {
         const { items } = await model(env);
         const urls = LOCS.map(l => `${origin}/${l}/`).concat(...LOCS.map(l => items.slice(0, 120).map(x => `${origin}/${l}/r/${x.repo}/`)));
         return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
+      }
+      const ogm = p.match(/^\/og\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\.png$/);
+      if (ogm) {
+        const key = new Request(origin + p);
+        let hit = await caches.default.match(key);
+        if (hit) return hit;
+        const r = await fetch(`https://opengraph.githubassets.com/star-radar/${ogm[1]}`, { headers: { 'user-agent': 'star-radar' }, cf: { cacheTtl: 86400, cacheEverything: true } });
+        if (!r.ok) return new Response('', { status: 404, headers: { 'cache-control': 'public, max-age=300' } });
+        const res = new Response(r.body, { headers: { 'content-type': r.headers.get('content-type') || 'image/png', 'cache-control': 'public, max-age=86400' } });
+        ctx.waitUntil(caches.default.put(key, res.clone()));
+        return res;
       }
       const m = p.match(/^\/([a-z]{2}(?:-[a-z]{2})?)(\/.*)?$/);
       if (m && LOCS.includes(m[1])) {
