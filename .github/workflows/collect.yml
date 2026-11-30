@@ -7,12 +7,8 @@ on:
       force_search:
         description: 'Run the daily Search API candidate pass now'
         default: '0'
-      max_enrich:
-        description: 'Max README summaries this run'
-        default: '24'
 permissions:
   contents: write
-  models: read
 concurrency:
   group: collect
   cancel-in-progress: false
@@ -37,7 +33,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DATA_DIR: data-out
           FORCE_SEARCH: ${{ github.event.inputs.force_search || '0' }}
-          MAX_ENRICH: ${{ github.event.inputs.max_enrich || '24' }}
         run: node collector/collect.mjs
       - name: Commit snapshot
         run: |

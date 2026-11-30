@@ -6,7 +6,6 @@ import path from 'node:path';
 
 const DATA = process.env.DATA_DIR || 'data-out';
 const TOKEN = process.env.GITHUB_TOKEN;
-const MAX_ENRICH = +(process.env.MAX_ENRICH || 24);
 const LOCS = ['zh-cn', 'zh-tw', 'en', 'ja', 'ko', 'ms', 'vi', 'fr', 'es', 'de'];
 const CATS = ['agents', 'llm', 'coding', 'rag', 'multimodal', 'infra', 'other'];
 const now = Date.now();
@@ -161,71 +160,12 @@ for (const [r, arr] of Object.entries(snap)) {
   if (keep.length) snap[r] = keep; else delete snap[r];
 }
 
-// ---------- 5. Enrichment via GitHub Models (README / description only) ----------
-const HAN = /[\u3400-\u9fff\uf900-\ufaff]/, KANA = /[\u3040-\u30ff]/, HANGUL = /[\uac00-\ud7af]/;
-function validEnrich(o) {
-  if (!o || typeof o.ai !== 'boolean' || !CATS.includes(o.cat)) return 'shape';
-  if (!o.ai) return null;
-  for (const L of LOCS) for (const k of ['one', 'who']) {
-    const t = o[k]?.[L];
-    if (typeof t !== 'string' || t.trim().length < 4 || t.length > 220) return `${k}.${L} len`;
-    if (['en', 'ms', 'vi', 'fr', 'es', 'de'].includes(L) && (HAN.test(t) || KANA.test(t) || HANGUL.test(t))) return `${k}.${L} cjk`;
-    if (L === 'ko' && (HAN.test(t) || !HANGUL.test(t))) return `${k}.${L} script`;
-    if (L === 'ja' && !KANA.test(t)) return `${k}.${L} kana`;
-    if ((L === 'zh-cn' || L === 'zh-tw') && !HAN.test(t)) return `${k}.${L} han`;
-  }
-  return null;
-}
-async function readme(repo) {
-  try {
-    const r = await gh(`https://api.github.com/repos/${repo}/readme`, { headers: { accept: 'application/vnd.github.raw' } });
-    if (!r.ok) return '';
-    let t = await r.text();
-    t = t.replace(/<!--[\s\S]*?-->/g, '').replace(/<img[^>]*>/gi, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/<[^>]+>/g, ' ')
-      .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '').replace(/\n{3,}/g, '\n\n').replace(/[ \t]{2,}/g, ' ');
-    return t.slice(0, 6000);
-  } catch { return ''; }
-}
-const SYS = `You write neutral, factual one-line summaries of GitHub repositories for a Chinese-first star-tracking site.
-Use ONLY facts stated in the repository description and README excerpt you are given. Never invent features, numbers, benchmarks, companies or users. No hype words (revolutionary, best, game-changing). No emoji.
-Return strict JSON: {"ai": boolean, "cat": one of ["agents","llm","coding","rag","multimodal","infra","other"], "one": {LOCALE: string}, "who": {LOCALE: string}}
-- "ai": true only if the project is mainly about AI/ML (LLMs, agents, ML models, AI tooling, AI apps). Lists of unrelated links, generic dev tools without AI focus => false.
-- "cat": agents = agent frameworks/autonomous agents/agent skills; llm = models, LLM apps, chat clients, prompts; coding = AI coding assistants/tools for developers; rag = retrieval, knowledge bases, memory, search; multimodal = voice, speech, image, video, vision; infra = inference/serving/training/eval/MCP servers & infrastructure; other.
-- "one": what it is and does, one sentence. Chinese max 40 characters; other languages max 120 characters.
-- "who": who it is for (concrete audience + situation), one short phrase. Chinese max 30 characters; others max 90 characters.
-- LOCALE keys exactly: zh-cn (Simplified Chinese), zh-tw (Traditional Chinese, Taiwan wording), en, ja (natural Japanese with kana), ko (Hangul only, no Chinese characters), ms (Malay), vi (Vietnamese), fr, es, de.
-- In en/ms/vi/fr/es/de/ko text, never use any Chinese or Japanese characters; keep product names in Latin letters as in the repo name.
-If "ai" is false you may return empty objects for one and who.`;
-async function enrich(repo, m) {
-  const body = `Repository: ${repo}\nTopics: ${(m.topics || []).join(', ') || '-'}\nDescription: ${m.desc || '-'}\nREADME excerpt:\n${await readme(repo)}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await fetch('https://models.github.ai/inference/chat/completions', {
-      method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ model: process.env.MODEL || 'openai/gpt-4.1-mini', temperature: 0.2, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: SYS }, { role: 'user', content: body }] }),
-    });
-    if (r.status === 429) return { rate: true };
-    if (!r.ok) { errors.push(`models ${repo}: HTTP ${r.status} ${(await r.text()).slice(0, 120)}`); return null; }
-    const j = await r.json();
-    let o; try { o = JSON.parse(j.choices[0].message.content); } catch { o = null; }
-    const bad = validEnrich(o);
-    if (!bad) return { ai: o.ai, cat: o.cat, one: o.ai ? o.one : null, who: o.ai ? o.who : null, src: m.desc ? 'readme+description' : 'readme', model: j.model || process.env.MODEL || 'openai/gpt-4.1-mini', at: iso };
-    errors.push(`models ${repo}: invalid (${bad}) attempt ${attempt + 1}`);
-  }
-  return null;
-}
-// priority: most recent growth first
-function d24(r) { const a = snap[r] || []; if (a.length < 2) return 0; const last = a[a.length - 1]; let base = null; for (const p of a) if (last[0] - p[0] >= 22 * 60) base = p; return base ? last[1] - base[1] : last[1] - a[0][1]; }
-const todo = Object.keys(meta).map(n => meta[n].nameWithOwner).filter(r => { const s = state.repos[r]; return s && !s.archived && !s.fork && (!s.en || (s.en.ai === undefined)) && (s.tries || 0) < 3; })
-  .sort((a, b) => ((state.repos[b].trend?.daily || 0) + d24(b)) - ((state.repos[a].trend?.daily || 0) + d24(a)));
-let enriched = 0;
-for (const r of todo.slice(0, MAX_ENRICH)) {
-  const s = state.repos[r];
-  const e = await enrich(r, s);
-  if (e && e.rate) { errors.push('models: rate limited, stopping enrichment for this run'); break; }
-  if (e) { s.en = e; s.ai = e.ai; s.cat = e.cat; enriched++; } else s.tries = (s.tries || 0) + 1;
-  await sleep(4500);
-}
-say(`enriched: ${enriched}, queue left: ${Math.max(0, todo.length - enriched)}`);
+// ---------- 5. Enrichment (written by the Worker with Workers AI from README/description; read back here) ----------
+const ENRICH_URL = process.env.ENRICH_URL || 'https://star-radar.sinxu-xsy.workers.dev/api/enrichment.json';
+let enr = {};
+try { const r = await fetch(ENRICH_URL, { headers: { 'user-agent': 'star-radar-collector' } }); if (r.ok) enr = (await r.json()).repos || {}; else errors.push('enrichment fetch: HTTP ' + r.status); } catch (e) { errors.push('enrichment fetch: ' + e.message); }
+for (const [r, e] of Object.entries(enr)) if (state.repos[r]) { state.repos[r].ai = e.ai; state.repos[r].cat = e.cat; state.repos[r].en = e.ai ? { one: e.one, who: e.who, at: e.at, model: e.model } : null; }
+say(`enrichment known: ${Object.keys(enr).length}`);
 
 // ---------- 6. Board ----------
 function deltas(r) {
@@ -246,11 +186,11 @@ function deltas(r) {
 }
 const items = [];
 for (const [r, s] of Object.entries(state.repos)) {
-  if (!s.ai || !s.en?.one || s.archived || s.fork) continue;
+  if (s.ai === false || s.archived || s.fork) continue;
   const dl = deltas(r); if (!dl) continue;
   if (nowMin - dl.at > 3 * 1440) continue;
   const tr = s.trend && now - Date.parse(s.trend.at) < 26 * 3600e3 ? { daily: s.trend.daily || null, weekly: s.trend.weekly || null, monthly: s.trend.monthly || null, at: s.trend.at } : null;
-  items.push({ repo: r, url: s.url, home: s.home, owner: s.owner, avatar: s.avatar, desc: s.desc, lang: s.lang, license: s.license, topics: s.topics, created: s.created, pushed: s.pushed, forks: s.forks, cat: s.cat, one: s.en.one, who: s.en.who, enAt: s.en.at, enModel: s.en.model, firstSeen: s.firstSeen, trend: tr, ...dl });
+  items.push({ repo: r, url: s.url, home: s.home, owner: s.owner, avatar: s.avatar, desc: s.desc, lang: s.lang, license: s.license, topics: s.topics, created: s.created, pushed: s.pushed, forks: s.forks, ai: s.ai ?? null, cat: s.cat || null, firstSeen: s.firstSeen, trend: tr, ...dl });
 }
 // rank score for "today": 24h snapshot delta if window exists, else GitHub Trending daily, else since-first
 const score24 = x => x.d24 != null ? x.d24 : (x.trend?.daily ?? x.since);
@@ -260,11 +200,11 @@ const oldest = Math.min(...Object.values(snap).map(a => a[0]?.[0] ?? nowMin));
 const board = {
   generatedAt: iso, coverageHours: Math.round((nowMin - oldest) / 60), ok: errors.length === 0, sources: { trendingPages: `${trendOk}/${TREND_PAGES.length}`, graphql: `${Object.keys(meta).length}/${list.length}` },
   errors: errors.slice(0, 20), lastGoodAt: (trendOk || Object.keys(meta).length) ? iso : (rd('board.json', {}).lastGoodAt || null),
-  items: items.slice(0, 120).map(x => ({ ...x, s24: score24(x), s7: score7(x) })),
+  items: items.slice(0, 450).map(x => ({ ...x, s24: score24(x), s7: score7(x) })),
 };
 // ---------- 7. Daily X draft (English, <= 280 chars, never posted) ----------
 function xDraft(list) {
-  const top = list.slice(0, 3);
+  const top = list.filter(x => x.ai && state.repos[x.repo]?.en?.one?.en).slice(0, 3).map(x => ({ ...x, one: state.repos[x.repo].en.one }));
   const day = iso.slice(0, 10);
   const label = top.length && top[0].d24 != null ? '24h' : 'today';
   let lines = top.map((x, i) => `${i + 1}. ${x.repo} +${x.s24.toLocaleString('en-US')}★ — ${x.one.en.replace(/\.$/, '')}`);
@@ -277,14 +217,14 @@ function xDraft(list) {
   }
   return fit().slice(0, 280);
 }
-board.xDraft = { text: items.length ? xDraft(board.items) : '', at: iso };
+board.xDraft = { text: xDraft(board.items), at: iso };
 // daily archive (first run of each UTC day keeps the top 10)
 const day = iso.slice(0, 10);
 const hist = rd('days.json', {});
-hist[day] = board.items.slice(0, 10).map(x => ({ repo: x.repo, s24: x.s24, d24: x.d24, stars: x.stars, one: x.one, cat: x.cat }));
+hist[day] = board.items.filter(x => x.ai).slice(0, 10).map(x => ({ repo: x.repo, s24: x.s24, d24: x.d24, stars: x.stars, cat: x.cat, one: state.repos[x.repo]?.en?.one || null }));
 for (const k of Object.keys(hist).sort().slice(0, -60)) delete hist[k];
 
-runs.unshift({ at: iso, trendingPages: trendOk, candidates: cand.size, graphql: Object.keys(meta).length, enriched, items: items.length, errors: errors.length });
+runs.unshift({ at: iso, trendingPages: trendOk, candidates: cand.size, graphql: Object.keys(meta).length, items: items.length, errors: errors.length });
 wr('state.json', state); wr('snap.json', snap); wr('board.json', board); wr('runs.json', runs.slice(0, 60)); wr('days.json', hist);
 wr('x-draft.txt', board.xDraft.text + '\n');
 say(`board: ${items.length} items; errors: ${errors.length}`); errors.forEach(e => console.log('  ! ' + e));
