@@ -270,3 +270,6 @@ body.lock{overflow:hidden}
 .v-ring .mt,.v-bars .mt,.v-bone .mt{grid-template-columns:1fr 1fr}
 @keyframes grow{from{transform:scaleX(0)}}@keyframes ring{from{stroke-dasharray:0 151}}
 @media (prefers-reduced-motion:reduce){.viz.bars i::after,.viz.ring circle.on{animation:none}}
+h1 .nw{font-style:normal;display:inline-block;white-space:nowrap}
+@media (max-width:640px){.loc-zh-cn h1{font-size:54px}}
+.viz.bars span{font-family:var(--body)}.card .av{filter:grayscale(1) contrast(1.1)}

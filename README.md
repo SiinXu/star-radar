@@ -8,3 +8,5 @@ Preview: https://star-radar.sinxu-xsy.workers.dev (production target: stars.inci
 - `src/` — Cloudflare Worker that renders the site from `board.json`.
 
 24h / 7d gains are differences between our own snapshots. Until a repo has a full window, the site says “since first tracked” (自首次收录以来) and shows GitHub Trending's own number with the source labeled.
+
+Scheduling: GitHub Actions `schedule` (hourly) plus a Cloudflare Workers cron backup (every 10 min, dispatches the workflow only if no run started in the last 55 min). Chinese display fonts are OFL subsets built by `scripts/build-fonts.sh`.

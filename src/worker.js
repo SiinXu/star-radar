@@ -3,7 +3,7 @@ import { S, LOCS, HTMLLANG, NUMLOC, AUTONYM, CATKEYS } from './i18n.js';
 const PROD = 'https://stars.incidental.site';
 const RAW = 'https://raw.githubusercontent.com/SiinXu/star-radar/data/';
 const REPO = 'https://github.com/SiinXu/star-radar';
-const ASSET_V = '20261130f';
+const ASSET_V = '20261130h';
 const STALE_MS = 3 * 3600e3;
 const AIBOTS = /GPTBot|ChatGPT-User|OAI-SearchBot|CCBot|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|PerplexityBot|Google-Extended|Applebot-Extended|Amazonbot|meta-externalagent|FacebookBot|Diffbot|cohere-ai|ImagesiftBot|Omgilibot|YouBot|Timpibot|PetalBot|DataForSeoBot|AI2Bot|Scrapy/i;
 const ROBOTS_AI = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'CCBot', 'ClaudeBot', 'Claude-Web', 'anthropic-ai', 'Bytespider', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'Amazonbot', 'meta-externalagent', 'Diffbot', 'cohere-ai', 'AI2Bot'];
@@ -237,7 +237,7 @@ ${collage(x, cls === 'f1' ? 460 : 300, 'fph')}
     + `<main id="main" data-period="${p}">
 <section class="hero"><picture class="hbg" aria-hidden="true"><img src="/img/hero.webp" srcset="/img/hero-900.webp 900w, /img/hero.webp 1800w" sizes="100vw" alt="" fetchpriority="high"></picture><div class="sweep" aria-hidden="true"></div>
 <div class="wrap hero-in"><p class="kicker"><span class="dot"></span>${esc(t.kicker)}</p>
-<h1><span>${esc(t.h1a)}</span> <em>${esc(t.h1b)}</em></h1>
+<h1><span>${String(t.h1a).split(/(?<=[，,、])/).map(s => `<i class="nw">${esc(s)}</i>`).join('')}</span> <em>${esc(t.h1b)}</em></h1>
 <p class="lede">${esc(t.lede)}</p>
 <dl class="stats"><div class="live"><dt>${esc(t.updated)}</dt><dd>${board ? `<time class="ago" datetime="${esc(board.generatedAt)}" data-tpl="${esc(t.ago)}">${esc(ago(board.generatedAt, L))}</time><small>${esc(utc(board.generatedAt))}</small>` : '—'}</dd></div><div><dt>${esc(t.tracked)}</dt><dd>${fmt(items.length, L)}</dd></div><div><dt>${esc(t.coverage)}</dt><dd>${board ? fmt(board.coverageHours, L) + '<small>' + esc(t.hours) + '</small>' : '—'}</dd></div><div><dt>${esc(t.next)}</dt><dd>${esc(t.hourly)}</dd></div></dl></div>
 ${tick ? `<div class="ticker" aria-hidden="true"><div class="tk">${tick}<span class="sep">✦</span>${tick}<span class="sep">✦</span></div></div>` : ''}</section>
