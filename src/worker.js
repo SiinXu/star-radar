@@ -171,7 +171,7 @@ function xDraft(items) {
   const label = top[0].d24 != null ? '24h' : 'today';
   const d = new Date().toISOString().slice(0, 10);
   const head = `Fastest-rising AI repos on GitHub (${label}, ${d}):`, tail = 'Live radar: stars.incidental.site';
-  const lines = top.map((x, i) => `${i + 1}. ${x.repo} +${x.s24.toLocaleString('en-US')}★ — ${x.one.en.replace(/\.$/, '')}`);
+  const lines = top.map((x, i) => `${i + 1}. ${x.repo} +${x.s24.toLocaleString('en-US')}★ — ${(x.desc && /^[\x20-\x7E]+$/.test(x.desc) ? x.desc : x.one.en).replace(/\.$/, '')}`);
   const fit = () => [head, ...lines, tail].join('\n');
   let guard = 0;
   while (fit().length > 280 && guard++ < 60) {
