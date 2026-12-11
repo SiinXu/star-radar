@@ -1,5 +1,5 @@
 Fastest-rising AI repos on GitHub (24h, 2026-12-11):
-1. stablyai/orca +3,203★ — Orca lets you run a fleet of bots with…
-2. ccch1mneyyy/dsh-Go +2,536★ — AI coding app in Dart
-3. langbot-app/LangBot +1,472★ — AI agent app in Python · runs locally
+1. stablyai/orca +3,174★ — Orca lets you run a fleet of bots with…
+2. ccch1mneyyy/dsh-Go +2,509★ — AI coding app in Dart
+3. langbot-app/LangBot +1,434★ — AI agent app in Python · runs locally
 Live radar: stars.incidental.site
