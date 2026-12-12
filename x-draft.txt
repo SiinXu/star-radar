@@ -1,5 +1,5 @@
 Fastest-rising AI repos on GitHub (24h, 2026-12-12):
-1. ccch1mneyyy/dsh-Go +2,553★ — AI coding app in Dart
-2. stablyai/orca +1,965★ — Orca lets you run a fleet of bots with…
-3. hindsightai/hindsight +1,229★ — Hindsight: Agent Memory That Learns
+1. ccch1mneyyy/dsh-Go +2,557★ — AI coding app in Dart
+2. stablyai/orca +1,957★ — Orca lets you run a fleet of bots with…
+3. hindsightai/hindsight +1,224★ — Hindsight: Agent Memory That Learns
 Live radar: stars.incidental.site
