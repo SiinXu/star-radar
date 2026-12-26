@@ -1,5 +1,5 @@
 Fastest-rising AI repos on GitHub (24h, 2026-12-26):
-1. ccch1mneyyy/dsh-Go +2,352★ — AI coding app in Dart
-2. stablyai/orca +1,893★ — Orca lets you run a fleet of bots with…
-3. Thysrael/Horizon +1,527★ — LLM tutorial in Python · MCP support, CLI
+1. ccch1mneyyy/dsh-Go +2,327★ — AI coding app in Dart
+2. stablyai/orca +1,861★ — Orca lets you run a fleet of bots with…
+3. Thysrael/Horizon +1,507★ — LLM tutorial in Python · MCP support, CLI
 Live radar: stars.incidental.site
